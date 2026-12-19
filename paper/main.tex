@@ -1,0 +1,161 @@
+\documentclass{article}
+\usepackage{arxiv}
+\usepackage[T1]{fontenc}
+\renewcommand{\ttdefault}{pcr}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{natbib}
+\hypersetup{pdftitle={Lexical Overlap and the Relative Effectiveness of BM25 and Dense Retrieval on SciFact},pdfauthor={ad7son}}
+\renewcommand{\headeright}{HW3 Research Report}
+\renewcommand{\undertitle}{Course Research Report}
+\renewcommand{\shorttitle}{Lexical overlap and retrieval effectiveness}
+\newcommand{\R}[1]{\csname result@#1\endcsname}
+\input{results.tex}
+\title{Lexical Overlap and the Relative Effectiveness of BM25 and Dense Retrieval on SciFact}
+\author{ad7son \\ \normalfont\href{https://github.com/ad7son/RetrievalLab}{github.com/ad7son/RetrievalLab}}
+\date{December 19, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Retrieval is a critical component of retrieval-augmented generation (RAG), but replacing a lexical retriever with a pretrained dense model does not necessarily improve its results. This study compares an Okapi BM25 implementation and a pretrained MiniLM bi-encoder on the BEIR SciFact test set, containing 5,183 scientific documents and 300 queries. We measure nDCG@10, Recall@10, MRR@10, and single-query latency, and examine whether the relative effectiveness varies with lexical overlap between a query and its judged relevant documents. BM25 achieves an overall nDCG@10 of \R{allbm25_ndcg}, compared with \R{alldense_ndcg} for dense retrieval (paired difference \R{alldifference}; 95\% bootstrap confidence interval [\R{allci_low}, \R{allci_high}]). The dense-minus-BM25 gap is smaller in the low-overlap group than in the high-overlap group, with a contrast of \R{contrastdifference} [\R{contrastci_low}, \R{contrastci_high}], but the low-overlap mean does not favor dense retrieval. BM25 also exhibits lower latency under the tested CPU/GPU configuration. These findings motivate retaining a lexical baseline and evaluating retrieval by query characteristics rather than assuming dense retrieval is uniformly superior. The code, fixed configuration, ranked results and analysis are publicly available for reproduction.
+\end{abstract}
+\keywords{Information retrieval \and BM25 \and Dense retrieval \and Lexical overlap \and SciFact}
+
+\section{Introduction}
+A RAG system retrieves potentially relevant evidence before generating a response. Errors at the retrieval stage can prevent relevant evidence from reaching the generator, although successful retrieval alone does not guarantee a faithful answer. A common design decision is whether to use lexical matching, neural embeddings, or a combination of the two. Lexical retrieval rewards matching terms, whereas dense retrieval can represent relationships that are not captured by exact word matching. The latter capability motivates evaluating dense methods on queries that share fewer words with the documents they need.
+
+It is not clear, however, whether a pretrained dense model trained outside a scientific domain consistently improves retrieval in that domain. Scientific claims contain specialized names, terminology, and numerical language that can be valuable signals for lexical matching. This report isolates the retrieval stage in a small, reproducible experiment rather than building an entire RAG pipeline. The objective is to characterize a particular pair of baselines under a controlled protocol, not to establish superiority of either family in general.
+
+We investigate two research questions:
+\begin{itemize}
+\item \textbf{RQ1:} How do BM25 and dense retrieval compare in overall ranking effectiveness on SciFact? \textbf{H1:} The mean paired nDCG@10 difference, dense minus BM25, differs from zero.
+\item \textbf{RQ2:} How is lexical overlap associated with their relative ranking effectiveness? \textbf{H2:} The low-overlap group's mean difference is positive and larger than the high-overlap group's mean difference.
+\end{itemize}
+We additionally measure retrieval latency as a descriptive engineering metric. The contributions are a fixed-protocol comparison, a relevance-conditioned subgroup analysis with uncertainty estimates, and a runnable benchmark with archived query-level outputs.
+
+\section{Related Work}
+BM25 is a probabilistic lexical ranking function that weights query terms by inverse document frequency, saturates term frequency, and adjusts for document length \citep{robertson2009}. Its simplicity makes it a useful control against which more complex retrieval methods can be evaluated.
+
+Sentence-BERT introduced a practical approach to producing sentence representations suitable for similarity search \citep{reimers2019}. MiniLM uses knowledge distillation to produce compact pretrained language models \citep{wang2020}. A bi-encoder based on these ideas embeds documents in advance and represents each new query separately, enabling efficient similarity scoring. The particular pretrained checkpoint used here is an MS MARCO retrieval model \citep{modelcard}, rather than a model fine-tuned for SciFact.
+
+BEIR provides heterogeneous datasets for zero-shot information retrieval evaluation and demonstrates the value of robust lexical baselines across domains \citep{thakur2021}. SciFact originates from a scientific claim verification task \citep{wadden2020}; we use BEIR's retrieval adaptation and its relevance judgments, not the original evidence classification task. Our analysis complements aggregate evaluation by stratifying queries according to their lexical relationship with judged evidence. This is a descriptive analysis of an observed dataset, not a new retrieval algorithm.
+
+\section{Method}
+\subsection{Corpus and experimental controls}
+We use the official BEIR SciFact test split, with 5,183 documents and all 300 queries associated with test relevance judgments (qrels). The archive is checked against the published MD5 checksum before extraction. Each indexed document concatenates its title and abstract text. Positive relevance labels identify relevant documents. Both retrievers use the same corpus, queries, relevance labels and cutoff of ten documents; neither accesses qrels while ranking. No training, prompt optimization, reranking or test-set hyperparameter tuning is performed. Rankings resolve exact score ties using ascending string document identifiers.
+
+\subsection{Sparse baseline: BM25}
+Let $N$ be the number of documents, $df_t$ the document frequency of term $t$, $f(t,d)$ its frequency in document $d$, $c(t,q)$ its query frequency, and $\overline{L}$ the mean document length. The BM25 implementation computes
+\begin{equation}
+s(q,d)=\sum_{t\in q_{\mathrm{unique}}}c(t,q)\log\left(1+\frac{N-df_t+0.5}{df_t+0.5}\right)
+\frac{f(t,d)(k_1+1)}{f(t,d)+k_1(1-b+b|d|/\overline{L})}.
+\end{equation}
+Terms absent from a document contribute zero. We use $k_1=1.2$ and $b=0.75$, lowercase ASCII alphanumeric tokenization, no stemming, and no stopword removal. Term weights are stored in an inverted index; scores are accumulated for matching documents, with remaining documents assigned zero. This is a specified positive-IDF BM25 variant, not a claim of reproducing BEIR's official BM25 implementation.
+
+\subsection{Dense baseline: MiniLM bi-encoder}
+We use \texttt{sentence-transformers/msmarco-MiniLM-L6-cos-v5}, pinned to the revision recorded in \texttt{config.json}. The model generates 384-dimensional vectors and uses its default maximum sequence length of 384 tokens. Corpus representations are computed in batches of 32 and normalized to unit length in FP32. Given normalized embeddings $\widehat{e}_q$ and $\widehat{e}_d$, retrieval uses cosine similarity,
+\begin{equation}
+s(q,d)=\widehat{e}_q^{\mathsf T}\widehat{e}_d.
+\end{equation}
+All document scores are computed exactly against the stored matrix, without approximate nearest-neighbor indexing. Both methods return their ten highest-scoring documents. The checkpoint is used without additional training.
+
+\subsection{Lexical overlap}
+For query $q$, let $T(q)$ denote its set of unique lexical tokens (using the BM25 tokenizer), and $D_q^+$ its positively judged documents. Define
+\begin{equation}
+O(q)=\max_{d\in D_q^+}\frac{|T(q)\cap T(d)|}{|T(q)|}.
+\end{equation}
+The maximum measures whether at least one relevant document shares query terms. Queries are sorted by $O(q)$, then by string query identifier, and partitioned into three equally sized groups of 100. Ties at group boundaries may therefore appear in adjacent groups. Because this measure uses judgments, it is available for post-hoc evaluation only; it is not used for retrieval or proposed as a deployable routing feature.
+
+\subsection{Metrics and statistical analysis}
+Our primary outcome is mean nDCG@10, a rank-sensitive relevance measure based on cumulative gain \citep{jarvelin2002}. With relevance grade $r_i$ at rank $i$,
+\begin{equation}
+\mathrm{DCG@10}=\sum_{i=1}^{10}\frac{2^{r_i}-1}{\log_2(i+1)},\qquad
+\mathrm{nDCG@10}=\frac{\mathrm{DCG@10}}{\mathrm{IDCG@10}},
+\end{equation}
+where ideal DCG uses the highest graded relevant documents in descending order. Recall@10 is the proportion of positively judged documents retrieved; MRR@10 is the reciprocal rank of the first positive result, or zero if none appears. We macro-average each metric across queries and treat unjudged documents as nonrelevant.
+
+For each query, $\delta_q=\mathrm{nDCG}_{\mathrm{Dense}}(q)-\mathrm{nDCG}_{\mathrm{BM25}}(q)$. Positive values favor dense retrieval. We compute mean paired differences overall and by group, using 2,000 bootstrap replicates with a fixed random seed of 42. Each replicate samples query differences with replacement within the relevant group; the 2.5th and 97.5th percentiles form a 95\% interval. For H2, we additionally compute $C=\overline{\delta}_{\mathrm{low}}-\overline{\delta}_{\mathrm{high}}$ using independent bootstrap resampling within the two groups. These are pointwise intervals; subgroup results are exploratory, with no multiple-comparison adjustment.
+
+\section{Experiments and Results}
+\subsection{Environment and timing protocol}
+The reference run uses Windows 11, Python 3.12.10, PyTorch 2.7.1+cu128, NumPy 2.2.6, Sentence Transformers 4.1.0 and Transformers 4.52.4. BM25 runs on CPU; dense retrieval runs on an NVIDIA GeForce RTX 5080 with CUDA 12.8. We execute ten warm-up queries per method and time each test query three times sequentially (900 observations per method). Timing includes query preparation, encoding when applicable, scoring, sorting and GPU synchronization, but excludes index construction and initial model loading. BM25 is evaluated first. All runs use the same fixed experiment configuration.
+
+\subsection{RQ1: Overall retrieval effectiveness}
+\begin{table}[htbp]
+\centering
+\caption{Overall macro-averaged retrieval metrics across 300 queries. Higher is better.}
+\label{tab:overall}
+\begin{tabular}{lrrr}
+\hline
+Method & nDCG@10 & Recall@10 & MRR@10 \\ \hline
+BM25 & \textbf{\R{allbm25_ndcg}} & \textbf{\R{allbm25_recall}} & \textbf{\R{allbm25_mrr}} \\
+Dense (MiniLM) & \R{alldense_ndcg} & \R{alldense_recall} & \R{alldense_mrr} \\ \hline
+\end{tabular}
+\end{table}
+Table~\ref{tab:overall} shows that BM25 is better on all three aggregate metrics. The primary paired difference is \R{alldifference}, with a 95\% interval [\R{allci_low}, \R{allci_high}] excluding zero. This supports H1, in the direction favoring BM25. In addition to ranking judged evidence higher, BM25 retrieves a larger fraction of it within the top ten. The specific pretrained dense model therefore does not yield an aggregate advantage on this dataset.
+
+\clearpage
+\subsection{RQ2: Lexical overlap and relative performance}
+\begin{table}[htbp]
+\centering
+\caption{Group mean nDCG@10, paired dense-minus-BM25 difference and 95\% bootstrap interval. Each group contains 100 queries. Observed overlap ranges are rounded.}
+\label{tab:groups}
+\small
+\begin{tabular}{lccccc}
+\hline
+Group & Overlap range & BM25 & Dense & Difference & 95\% CI \\ \hline
+Low & 0--0.50 & \R{lowbm25_ndcg} & \R{lowdense_ndcg} & \R{lowdifference} & [\R{lowci_low}, \R{lowci_high}] \\
+Medium & 0.50--0.69 & \R{mediumbm25_ndcg} & \R{mediumdense_ndcg} & \R{mediumdifference} & [\R{mediumci_low}, \R{mediumci_high}] \\
+High & 0.69--1.00 & \R{highbm25_ndcg} & \R{highdense_ndcg} & \R{highdifference} & [\R{highci_low}, \R{highci_high}] \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.86\linewidth]{overlap_ci.pdf}
+\caption{Mean paired nDCG@10 differences and pointwise 95\% bootstrap intervals. Values left of zero favor BM25. The low-overlap interval crosses zero.}
+\label{fig:overlap}
+\end{figure}
+Table~\ref{tab:groups} and Figure~\ref{fig:overlap} show a smaller BM25 advantage at low overlap than at high overlap. The low group's interval contains zero, so the experiment neither establishes a dense advantage nor demonstrates equivalence for that group. The medium and high groups have negative intervals. The low-minus-high contrast is \R{contrastdifference}, with interval [\R{contrastci_low}, \R{contrastci_high}], supporting the predicted relative ordering of the two groups. However, the low group's point estimate is negative. Consequently, H2 is only partially supported: the advantage of BM25 is smaller at lower lexical overlap, but dense retrieval does not obtain a positive group mean.
+
+At the individual-query level, using an absolute nDCG difference tolerance of $10^{-10}$ for ties, BM25 wins on \R{allbmwins} queries, dense retrieval wins on \R{alldensewins}, and \R{allties} are tied. The number of dense wins declines from \R{lowdensewins} in the low group to \R{mediumdensewins} in the medium group and \R{highdensewins} in the high group. Unlike aggregate results, this exploratory count indicates that some queries benefit from the dense model. It does not establish that these queries can be identified without relevance judgments.
+
+\subsection{Retrieval latency}
+\begin{table}[htbp]
+\centering
+\caption{Single-query latency in milliseconds, across 900 observations per method. Lower is better.}
+\label{tab:latency}
+\begin{tabular}{lcrr}
+\hline
+Method & Device & Mean (ms) & P95 (ms) \\ \hline
+BM25 & CPU & \R{bm25mean_ms} & \R{bm25p95_ms} \\
+Dense (MiniLM) & RTX 5080 & \R{densemean_ms} & \R{densep95_ms} \\ \hline
+\end{tabular}
+\end{table}
+As Table~\ref{tab:latency} shows, mean dense latency is about \R{latencyratio} times the BM25 latency under this setup. Dense retrieval includes transformer inference for every query, whereas the sparse approach uses precomputed term weights. These observations describe the tested implementations and hardware only; they are not a hardware-normalized complexity comparison. Model download time and initial setup are excluded.
+
+\section{Discussion and Limitations}
+One plausible interpretation is that exact scientific terms offer particularly strong retrieval signals, while a compact general-domain retrieval checkpoint may struggle to distinguish specialized scientific claims. These mechanisms are plausible explanations, not measured causal effects. The decreasing dense-minus-BM25 difference across overlap groups is consistent with the intuition that lexical matching benefits from shared terms. However, both methods improve with overlap, and overlap can correlate with query difficulty, document vocabulary, relevance set size or other factors. The design cannot separate these effects.
+
+The most important implication for a small RAG system is to retain BM25 as a strong baseline and validate any proposed replacement on target-domain data. Hybrid retrieval could exploit complementary rankings, but the observed dense wins do not by themselves prove that a hybrid system would improve performance. A future experiment should evaluate a fixed fusion rule and tune any parameters on a separate development split before comparing test results.
+
+This study has four main limitations. First, it contains one benchmark and one pretrained dense checkpoint, so it cannot generalize to all dense models or domains. Second, overlap depends on qrels and the chosen tokenizer; equal-sized group boundaries are dataset-dependent, and incomplete judgments may distort metrics. Third, the bootstrap treats queries as sampling units and provides conditional uncertainty for these experimental observations; it does not estimate model or dataset variation. Fourth, latency is measured on different devices in one execution environment, without randomized method ordering or multi-user throughput testing. The work evaluates retrieval rather than the quality, factuality or citation accuracy of generated answers. Testing stronger domain-adapted embeddings, hybrid methods, additional corpora and end-to-end RAG would address these limitations.
+
+\section{Reproducibility and AI Usage}
+The public RetrievalLab repository contains Python source, a pinned configuration, dependency specifications, thirteen offline unit tests and the original experiment outputs. The reference archive includes rankings, per-query metrics, timing samples, subgroup summaries and environment metadata. Running \texttt{python run.py --device cuda} reproduces the protocol; a CPU option is also available. The model revision and dataset checksum are fixed. On the student's Windows system all thirteen tests passed. A separate CPU audit reconstructed BM25 rankings and scores from the verified corpus, recomputed both methods' metrics and bootstrap intervals from stored rankings, and checked timing aggregates. Dense inference was executed on the student's GPU, not independently repeated in the audit. Performance and timing can vary across environments. The paper's numerical tables and figure are generated directly from archived outputs, without rerunning retrieval.
+
+\textbf{AI usage statement.} ChatGPT assisted with research-question refinement, experimental design, initial Python implementation, unit tests, dependency troubleshooting, output validation, and drafting the manuscript. The student chose the research direction and baselines, configured the repository and Windows environment, ran the tests and full GPU experiment, and supplied the original dataset and results for verification. Local setup required obtaining the checksum-verified dataset separately after a TLS verification error and reinstalling a compatible scikit-learn version after a Windows application-control error. The experiment results are from the actual run, not synthetic or AI-invented measurements. The manuscript draft requires the student's review and understanding before submission.
+
+\textbf{Reflection on AI assistance.} AI helped make the experiment small, testable, and documented, and reduced time spent diagnosing dependency problems. It could not directly execute the original experiment on the student's GPU or guarantee compatibility with the local system. Its initial code and interpretation needed verification against real outputs. In particular, an expectation that dense retrieval would win at low overlap was not borne out; the reported conclusion follows the measured data instead of that expectation. A useful lesson is to verify AI-generated implementation, claims, and sources independently and distinguish supported observations from generalizations.
+
+\section{Conclusion}
+On the SciFact test split, the specified BM25 baseline outperformed the selected pretrained MiniLM dense retriever on nDCG@10, Recall@10 and MRR@10. H1 was supported. Lexical overlap was associated with the relative nDCG gap: the low-overlap group had a smaller BM25 advantage, but not a dense advantage, giving only partial support to H2. BM25 also had lower observed latency. The experiment provides a transparent starting point for future RAG retrieval evaluation, while emphasizing the need to measure domain-specific effectiveness rather than assume that neural retrieval is inherently better.
+
+\clearpage
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}

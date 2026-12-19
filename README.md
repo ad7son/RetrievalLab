@@ -4,6 +4,12 @@ A small, reproducible benchmark for information retrieval and future RAG evaluat
 This version evaluates retrieval only; it does not generate answers or claim to
 measure end-to-end RAG quality.
 
+## Research paper (HW3)
+
+The six-page manuscript, compiled PDF, references and reproducible figure are in
+[paper/](paper/). Read the [paper PDF](paper/main.pdf) or see the
+[build instructions](paper/README.md).
+
 ## Research questions
 
 - RQ1: How do BM25 and dense retrieval compare on the SciFact test set?
