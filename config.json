@@ -1,0 +1,18 @@
+{
+  "dataset": "scifact",
+  "split": "test",
+  "dataset_url": "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/scifact.zip",
+  "dataset_md5": "5f7d1de60b170fc8027bb7898e2efca1",
+  "expected_documents": 5183,
+  "expected_queries": 300,
+  "bm25_k1": 1.2,
+  "bm25_b": 0.75,
+  "dense_model": "sentence-transformers/msmarco-MiniLM-L6-cos-v5",
+  "model_revision": "14ca9be4bbcf1402eac0f43a2e2ccb6e0f994ba3",
+  "top_k": 10,
+  "batch_size": 32,
+  "seed": 42,
+  "bootstrap_samples": 2000,
+  "warmup_queries": 10,
+  "timing_repeats": 3
+}

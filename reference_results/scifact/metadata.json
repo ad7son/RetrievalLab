@@ -1,0 +1,44 @@
+{
+  "config": {
+    "dataset": "scifact",
+    "split": "test",
+    "dataset_url": "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/scifact.zip",
+    "dataset_md5": "5f7d1de60b170fc8027bb7898e2efca1",
+    "expected_documents": 5183,
+    "expected_queries": 300,
+    "bm25_k1": 1.2,
+    "bm25_b": 0.75,
+    "dense_model": "sentence-transformers/msmarco-MiniLM-L6-cos-v5",
+    "model_revision": "14ca9be4bbcf1402eac0f43a2e2ccb6e0f994ba3",
+    "top_k": 10,
+    "batch_size": 32,
+    "seed": 42,
+    "bootstrap_samples": 2000,
+    "warmup_queries": 10,
+    "timing_repeats": 3
+  },
+  "documents": 5183,
+  "queries": 300,
+  "python": "3.12.10",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 198 Stepping 2, GenuineIntel",
+  "machine": "AMD64",
+  "torch_version": "2.7.1+cu128",
+  "torch_cuda": "12.8",
+  "torch_cpu_threads": 24,
+  "gpu": "NVIDIA GeForce RTX 5080",
+  "dense_device": "cuda",
+  "dense_max_sequence_length": 384,
+  "dense_embedding_dimension": 384,
+  "packages": {
+    "numpy": "2.2.6",
+    "sentence-transformers": "4.1.0",
+    "transformers": "4.52.4",
+    "huggingface-hub": "0.32.4"
+  },
+  "h2_low_minus_high": {
+    "difference": 0.22015821813294933,
+    "ci_low": 0.11620187844975134,
+    "ci_high": 0.3283477364372786
+  }
+}
