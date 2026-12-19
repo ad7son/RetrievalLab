@@ -10,6 +10,16 @@ The six-page manuscript, compiled PDF, references and reproducible figure are in
 [paper/](paper/). Read the [paper PDF](paper/main.pdf) or see the
 [build instructions](paper/README.md).
 
+## HW3 deliverables and agent workflows
+
+See [HW3.md](HW3.md) for the submission overview, and
+[Agent Skills](.agents/skills/README.md) for the four reusable workflows.
+The independent archive audit can run without GPU inference:
+
+```sh
+python scripts/audit_results.py
+```
+
 ## Research questions
 
 - RQ1: How do BM25 and dense retrieval compare on the SciFact test set?
